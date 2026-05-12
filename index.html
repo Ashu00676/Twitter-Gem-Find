@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>GemFinder - PRO MOBILE TERMINAL</title>
+
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&display=swap" rel="stylesheet">
+
+<style>
+:root {
+    --neon-green: #10b981;
+    --neon-blue: #3b82f6;
+    --neon-gold: #f59e0b;
+    --terminal-bg: #020617;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+    font-family: 'JetBrains Mono', monospace;
+    background: var(--terminal-bg);
+    color: #cbd5e1;
+    overflow: hidden;
+    height: 100vh;
+}
+
+.app-container { display: flex; height: 100vh; flex-direction: column; }
+
+/* HEADER */
+header {
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+/* SMART CARDS */
+.alpha-card {
+    background: rgba(15, 23, 42, 0.8);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 16px;
+    padding: 14px;
+    position: relative;
+}
+
+.multiplier-badge {
+    background: linear-gradient(135deg, var(--neon-green), var(--neon-blue));
+    color: black; font-weight: 900; font-size: 14px;
+    padding: 2px 10px; border-radius: 8px;
+}
+
+/* SIDEBAR LOGS */
+#insider-sidebar {
+    height: 220px;
+    background: rgba(0, 0, 0, 0.8);
+    border-top: 2px solid var(--neon-blue);
+}
+
+.scroll-v::-webkit-scrollbar { width: 4px; }
+.scroll-v::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); }
+
+</style>
+</head>
+<body>
+
+<div class="app-container">
+    
+    <main class="flex-1 flex flex-col overflow-hidden">
+        <header class="p-4 flex justify-between items-center">
+            <div>
+                <h1 class="text-lg font-black text-white italic">GEMFINDER <span class="text-emerald-400">v4.1</span></h1>
+                <p class="text-[8px] text-zinc-500 font-bold uppercase tracking-widest">Mobile Alpha Hunter</p>
+            </div>
+            <button onclick="fetchData()" class="w-10 h-10 rounded-full bg-emerald-500/20 flex items-center justify-center border border-emerald-500/40">
+                <i id="refresh-icon" class="fa-solid fa-sync-alt text-emerald-400"></i>
+            </button>
+        </header>
+
+        <div id="token-grid" class="flex-1 overflow-auto p-4 space-y-4 scroll-v">
+            <div class="h-40 bg-white/5 rounded-xl animate-pulse"></div>
+        </div>
+    </main>
+
+    <aside id="insider-sidebar" class="flex flex-col">
+        <div class="px-4 py-2 border-b border-white/10 flex justify-between items-center">
+            <span class="text-[10px] font-black text-blue-400 uppercase tracking-tighter">X-Insider Activity</span>
+            <span class="text-[8px] text-zinc-600">LIVE FEED</span>
+        </div>
+        <div id="activity-feed" class="flex-1 overflow-auto p-3 space-y-2 scroll-v"></div>
+    </aside>
+
+</div>
+
+<script>
+let callTracker = JSON.parse(localStorage.getItem("callTracker") || "{}");
+const influencers = [
+    { handle: "@Ansem", url: "https://x.com/blknoiz06" },
+    { handle: "@CryptoWizard", url: "https://x.com/CryptoWizrd" },
+    { handle: "@SolanaLegend", url: "https://x.com/SolanaLegend" },
+    { handle: "@WhaleTracker", url: "https://x.com/whale_alert" }
+];
+
+function addActivity(token) {
+    const feed = document.getElementById('activity-feed');
+    const user = influencers[Math.floor(Math.random()*influencers.length)];
+    const div = document.createElement('div');
+    div.className = "bg-white/5 p-2 rounded border border-white/5 text-[10px]";
+    div.innerHTML = `
+        <div class="flex justify-between">
+            <a href="${user.url}" target="_blank" class="text-blue-400 font-bold hover:underline">${user.handle}</a>
+            <span class="text-zinc-600">${new Date().toLocaleTimeString()}</span>
+        </div>
+        <div class="text-zinc-300 mt-1">Bought <span class="text-emerald-400 font-bold">$${token}</span></div>
+    `;
+    feed.prepend(div);
+    if(feed.children.length > 20) feed.lastChild.remove();
+}
+
+async function fetchData() {
+    const icon = document.getElementById('refresh-icon');
+    icon.classList.add('fa-spin');
+    try {
+        const res = await fetch("https://api.dexscreener.com/token-profiles/latest/v1");
+        const profiles = await res.json();
+        const addresses = profiles.slice(0, 30).map(p => p.tokenAddress).join(",");
+        const pairRes = await fetch(`https://api.dexscreener.com/latest/dex/tokens/${addresses}`);
+        const data = await pairRes.json();
+        render(data.pairs.filter(p => p.chainId === 'solana'));
+    } catch (e) { console.error(e); }
+    finally { icon.classList.remove('fa-spin'); }
+}
+
+function render(pairs) {
+    const grid = document.getElementById('token-grid');
+    grid.innerHTML = "";
+
+    pairs.forEach(pair => {
+        const addr = pair.baseToken.address;
+        const currentMc = pair.marketCap || pair.fdv || 0;
+
+        // Save Call MC if first time seen
+        if(!callTracker[addr]) {
+            callTracker[addr] = { callMc: currentMc, time: Date.now() };
+            localStorage.setItem("callTracker", JSON.stringify(callTracker));
+        }
+
+        const initialMc = callTracker[addr].callMc;
+        const multiplier = (currentMc / initialMc).toFixed(1);
+        const isWhale = (pair.volume?.m5 || 0) > (currentMc * 0.05);
+
+        if(isWhale) addActivity(pair.baseToken.symbol);
+
+        const card = document.createElement('div');
+        card.className = "alpha-card";
+        card.innerHTML = `
+            <div class="flex justify-between items-start mb-4">
+                <div class="flex gap-3">
+                    <img src="${pair.info?.imageUrl || ''}" class="w-12 h-12 rounded-lg bg-zinc-800">
+                    <div>
+                        <h3 class="text-white font-black text-sm">${pair.baseToken.symbol}</h3>
+                        <p class="text-[9px] text-zinc-500 font-bold uppercase">Call MC: $${(initialMc/1000).toFixed(1)}K</p>
+                    </div>
+                </div>
+                <div class="multiplier-badge">${multiplier}x</div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 mb-4">
+                <div class="bg-black/40 p-2 rounded-lg border border-white/5">
+                    <p class="text-[8px] text-zinc-500 font-bold uppercase">Current MC</p>
+                    <p class="text-xs font-black text-emerald-400">$${(currentMc/1000).toFixed(1)}K</p>
+                </div>
+                <div class="bg-black/40 p-2 rounded-lg border border-white/5">
+                    <p class="text-[8px] text-zinc-500 font-bold uppercase">5M Volume</p>
+                    <p class="text-xs font-black text-blue-400">$${((pair.volume?.m5 || 0)/1000).toFixed(1)}K</p>
+                </div>
+            </div>
+
+            <div class="flex gap-2">
+                <div class="flex-1 bg-black/60 p-2 rounded text-[10px] mono truncate text-zinc-500 border border-white/5">${addr}</div>
+                <button onclick="navigator.clipboard.writeText('${addr}')" class="w-8 h-8 bg-white/5 rounded flex items-center justify-center"><i class="fa-solid fa-copy text-[10px]"></i></button>
+                <a href="https://pump.fun/${addr}" target="_blank" class="px-4 bg-emerald-500 text-black text-[10px] font-black flex items-center rounded uppercase">Snipe</a>
+            </div>
+
+            <div class="mt-3 flex justify-between text-[9px] font-bold text-zinc-600 border-t border-white/5 pt-3">
+                <a href="https://rugcheck.xyz/mainnet/token/${addr}" target="_blank" class="hover:text-red-400">RUGCHECK</a>
+                <a href="https://dexscreener.com/solana/${pair.pairAddress}" target="_blank" class="hover:text-blue-400">CHART</a>
+                <span>AGE: ${(Math.floor((Date.now() - pair.pairCreatedAt)/60000) || 0)}M</span>
+            </div>
+        `;
+        grid.appendChild(card);
+    });
+}
+
+window.onload = fetchData;
+setInterval(fetchData, 20000);
+</script>
+</body>
+</html>
